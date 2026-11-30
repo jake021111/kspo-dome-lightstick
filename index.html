@@ -1,0 +1,1153 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>올팍 시야 3D · KSPO DOME 좌석 시야 미리보기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --night: #160f33; --olli: #6a5cff; --stick: #ff5fa2; --star: #ffd84d;
+    --paper: #f4f0ff; --ink: #1e1640; --mute: #5e5785; --glass: rgba(22, 15, 51, 0.72); --edge: rgba(255, 255, 255, 0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--night); color: #fff;
+    font-family: "Noto Sans KR", "Malgun Gothic", sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0; }
+  canvas#gl { display: block; width: 100%; height: 100%; touch-action: none; }
+  button, select, input { font: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 3px solid var(--star); outline-offset: 2px; }
+
+  /* top: brand + stage shape */
+  .brand { position: fixed; top: 22px; left: 24px; z-index: 2; display: flex; align-items: center; gap: 10px;
+    font-family: "Jua", sans-serif; font-size: 22px; text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45); pointer-events: none; }
+  .brand .logo { width: 40px; height: 40px; border-radius: 50%; background: var(--olli); display: grid; place-items: center; }
+  .stage { position: fixed; left: 24px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .stage span { font-size: 13px; color: #d9d3ff; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5); }
+  .pills { display: flex; gap: 2px; padding: 4px; border-radius: 999px; background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(10px); }
+  .pills button { height: 40px; padding: 0 16px; border-radius: 999px; border: 0; background: transparent; color: #e7e3ff; font-size: 14px; }
+  .pills button:hover { background: rgba(255, 255, 255, 0.08); }
+  .pills button.on { background: var(--stick); color: #fff; font-weight: 700; }
+
+  /* top-centre: where you watch from */
+  .views { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 2; }
+
+  /* right: the show studio */
+  .studio { position: fixed; top: 84px; right: 24px; z-index: 2; width: 264px; padding: 18px; border-radius: 20px;
+    background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(10px); display: flex; flex-direction: column; gap: 14px; }
+  .studio h2 { margin: 0; font-family: "Jua", sans-serif; font-weight: 400; font-size: 22px; }
+  .patterns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  .patterns button { height: 40px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.06); color: #e7e3ff; font-size: 13px; }
+  .patterns button[aria-pressed="true"] { background: var(--stick); border-color: var(--stick); color: #fff; font-weight: 700; }
+  .srow { display: flex; flex-direction: column; gap: 6px; }
+  .srow[hidden] { display: none; }
+  .srow label, .slabel { font-size: 13px; color: #cfc9f2; }
+  #showText { height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.92); color: var(--ink); font-family: "Jua", sans-serif; font-size: 20px; }
+  #showImg { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .srow .upload { display: grid; place-items: center; height: 44px; border-radius: 12px; border: 1px dashed #b9b2e6; color: #fff; font-size: 14px; cursor: pointer; }
+  .srow .upload:hover { background: rgba(255, 255, 255, 0.08); }
+  #showImg:focus-visible + .hint, .srow .upload:focus-within { outline: 3px solid var(--star); }
+  .studio .hint { font-size: 12px; color: #b9b2e6; line-height: 1.45; overflow-wrap: anywhere; }
+  .palette { display: flex; gap: 8px; }
+  #playBtn { height: 44px; border-radius: 12px; border: 0; background: var(--star); color: var(--ink); font-size: 15px; font-weight: 700; }
+  #playBtn[aria-pressed="true"] { background: transparent; color: var(--star); border: 2px solid var(--star); }
+  .cue { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: #e7e3ff; }
+  .cuebar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+  .cuebar span { display: block; height: 100%; width: 0; background: var(--star); }
+  .studio { max-height: calc(100vh - 108px); overflow: auto; }
+  #fanSel { height: 40px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.92); color: var(--ink); font-size: 14px; }
+  .fanrow { display: flex; gap: 6px; }
+  #fanName { flex: 1; min-width: 0; height: 40px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.92); color: var(--ink); font-size: 14px; }
+  #fanSave { height: 40px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--star); background: transparent; color: var(--star); font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .palette input { width: 44px; height: 44px; padding: 0; border: 2px solid var(--edge); border-radius: 12px; background: none; cursor: pointer; }
+  .stage { bottom: 272px; }
+
+  /* bottom-left: seat chart dial */
+  .dial { position: fixed; left: 24px; bottom: 24px; z-index: 2; width: 232px; height: 232px; border-radius: 50%;
+    background: var(--glass); border: 1px solid var(--edge); backdrop-filter: blur(10px); padding: 10px; }
+  #mini { width: 100%; height: 100%; display: block; cursor: crosshair; }
+
+  /* bottom-centre: the ticket */
+  .dock { position: fixed; z-index: 2; bottom: 24px; left: max(280px, calc(50% - 420px)); width: min(840px, calc(100% - 304px));
+    display: flex; color: var(--ink); filter: drop-shadow(0 14px 30px rgba(8, 4, 30, 0.5)); }
+  .stub { flex: none; width: 168px; padding: 16px 18px 18px; background: var(--olli); color: #fff; border-radius: 22px 6px 6px 22px;
+    display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  .stub .tier { font-size: 13px; color: #e2ddff; }
+  .stub .seatno { font-family: "Jua", sans-serif; font-weight: 400; font-size: 36px; line-height: 1.05; white-space: nowrap; }
+  .stub .seatno.long { font-size: 30px; }
+  .stub .seatno small { display: block; font-size: 22px; color: var(--star); }
+  .dock:not(.show) .seatno { font-size: 24px; }
+  .tear { flex: none; width: 2px; background: repeating-linear-gradient(to bottom, var(--paper) 0 6px, transparent 6px 12px); }
+  .main { flex: 1; min-width: 0; padding: 14px 18px 14px 20px; background: var(--paper); border-radius: 6px 22px 22px 6px;
+    display: grid; grid-template-columns: 140px minmax(0, 1fr) auto auto; gap: 14px; align-items: end; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field label { font-size: 13px; color: var(--mute); }
+  select { height: 44px; padding: 0 12px; border-radius: 12px; border: 2px solid #ddd6ff; background: #fff; color: var(--ink); font-size: 15px; }
+  .slider { display: flex; align-items: center; gap: 8px; }
+  .slider button { flex: none; height: 44px; padding: 0 10px; border: 0; border-radius: 12px; background: #e6e0ff; color: var(--ink); font-size: 13px; }
+  .slider button:hover { background: #d8d0ff; }
+  input[type=range] { flex: 1; min-width: 60px; accent-color: var(--olli); }
+  #back { height: 44px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--ink); background: transparent; color: var(--ink); font-size: 14px; font-weight: 700; }
+  #back:hover { background: var(--ink); color: #fff; }
+  #stickBtn { height: 44px; padding: 0 14px; border-radius: 12px; border: 2px solid var(--stick); background: transparent; color: #b8215f; font-size: 14px; font-weight: 700; white-space: nowrap; }
+  #stickBtn[aria-pressed="true"] { background: var(--stick); color: #fff; }
+  .dock:not(.show) #stickBtn { display: none; }
+  .dock:not(.show) #back { display: none; }
+  .dock:not(.show) .main { grid-template-columns: minmax(0, 1fr); }
+  .rowfield[hidden] { display: none; }
+
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; z-index: 5; background: var(--night);
+    font-size: 14px; color: #c9c2f0; text-align: center; }
+  #loading b { display: block; color: #fff; font-family: "Jua", sans-serif; font-weight: 400; font-size: 28px; margin-bottom: 6px; }
+  .credit { position: fixed; right: 24px; bottom: 24px; z-index: 1; max-width: 240px; font-size: 11.5px; line-height: 1.5; color: #b9b2e6; text-align: right; }
+
+  @media (max-width: 1320px) { .credit { display: none; } .dock { left: 280px; width: calc(100% - 304px); } }
+  @media (max-width: 760px) {
+    .brand { top: 14px; left: 14px; font-size: 18px; }
+    .brand .logo { width: 32px; height: 32px; }
+    .stage { bottom: 214px; right: 12px; left: 12px; align-items: center; }
+    .studio { top: auto; bottom: 280px; left: 12px; right: 12px; width: auto; padding: 12px; gap: 10px; }
+    .views { top: 56px; }
+    .stage span { display: none; }
+    .dial { left: auto; right: 12px; top: 12px; bottom: auto; width: 132px; height: 132px; padding: 6px; }
+    .dock { left: 12px; right: 12px; bottom: 12px; width: auto; flex-direction: column; }
+    .stub { width: auto; border-radius: 20px 20px 6px 6px; flex-direction: row; align-items: baseline; gap: 10px; padding: 12px 16px; }
+    .stub .seatno.long { font-size: 30px; }
+  .stub .seatno small { display: inline; margin-left: 8px; }
+    .tear { width: auto; height: 2px; background: repeating-linear-gradient(to right, var(--paper) 0 6px, transparent 6px 12px); }
+    .main { border-radius: 6px 6px 20px 20px; grid-template-columns: minmax(0, 1fr) auto auto; }
+    .main .field:first-child { grid-column: 1 / -1; }
+  }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/three.module.js", "three/addons/": "./lib/addons/" } }
+</script>
+</head>
+<body>
+<div id="view"><canvas id="gl"></canvas></div>
+
+<div id="loading"><div><b>공연장 불 켜는 중</b><span id="loadmsg">KSPO DOME 3D 모델 0%</span></div></div>
+
+<div class="brand">
+  <span class="logo"><svg width="24" height="24" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="15" r="10" fill="#FFF2D6"></circle><circle cx="10.5" cy="14.5" r="1.6" fill="#15151C"></circle><circle cx="17.5" cy="14.5" r="1.6" fill="#15151C"></circle><path d="M14 5 L14 1.5" stroke="#FFF2D6" stroke-width="1.5" stroke-linecap="round"></path><circle cx="14" cy="1.8" r="1.8" fill="#FFD84D"></circle></svg></span>
+  올팍 시야 3D
+</div>
+
+<div class="stage">
+  <span id="stageLbl">무대 형태</span>
+  <div class="pills" id="stageSeg" role="group" aria-labelledby="stageLbl">
+    <button data-stage="endA" class="on">엔드 A</button>
+    <button data-stage="endB">엔드 B</button>
+    <button data-stage="thrust">엔드+돌출</button>
+    <button data-stage="center">360 중앙</button>
+  </div>
+</div>
+
+<div class="views">
+  <div class="pills" id="viewSeg" role="group" aria-label="보는 위치">
+    <button data-v="overview" class="on">전체</button>
+    <button data-v="artist">가수 시점</button>
+    <button data-v="broadcast">중계 시점</button>
+  </div>
+</div>
+
+<aside class="studio" aria-labelledby="studioTitle">
+  <h2 id="studioTitle">응원봉 연출</h2>
+  <div class="srow">
+    <label for="fanSel">가수</label>
+    <select id="fanSel"></select>
+    <span class="hint" id="concertInfo"></span>
+  </div>
+  <div class="srow">
+    <button id="playBtn" aria-pressed="false">공연 연출 재생</button>
+    <div class="cue"><span id="cueLbl">패턴을 직접 고르거나 공연 연출을 재생해요</span><div class="cuebar"><span id="cueBar"></span></div></div>
+  </div>
+  <div class="patterns" id="patSeg" role="group" aria-label="연출 패턴 직접 고르기">
+    <button data-p="text">글자</button>
+    <button data-p="image">포스터</button>
+    <button data-p="wave">파도</button>
+    <button data-p="beat">비트 점멸</button>
+    <button data-p="blocks">구역별 색</button>
+    <button data-p="sparkle">반짝임</button>
+    <button data-p="pulse">퍼지는 빛</button>
+    <button data-p="rise">차오르기</button>
+    <button data-p="solid">단색</button>
+  </div>
+  <div class="srow" id="textRow">
+    <label for="showText">띄울 글자</label>
+    <input id="showText" type="text" value="OLLI" maxlength="12" autocomplete="off">
+  </div>
+  <div class="srow">
+    <label class="upload" for="showImg">포스터 불러오기</label>
+    <input id="showImg" type="file" accept="image/*">
+    <span class="hint" id="imgName">포스터를 넣으면 응원봉 색을 자동으로 골라요</span>
+  </div>
+  <div class="srow">
+    <span class="slabel">새 가수 팬덤 색 저장</span>
+    <div class="fanrow">
+      <input id="fanName" type="text" placeholder="그룹 이름" maxlength="16" autocomplete="off" aria-label="저장할 팬덤 이름">
+      <button id="fanSave">지금 색 저장</button>
+    </div>
+    <span class="hint">그룹 색은 공개 자료의 색 이름을 기준으로 한 근사값이에요. 공식 값이 있으면 바꿔서 저장해요.</span>
+  </div>
+  <div class="srow">
+    <span class="slabel" id="palLbl">응원봉 색</span>
+    <div class="palette" role="group" aria-labelledby="palLbl">
+      <input type="color" id="pal0" aria-label="주 색">
+      <input type="color" id="pal1" aria-label="배경 색">
+      <input type="color" id="pal2" aria-label="강조 색">
+    </div>
+  </div>
+</aside>
+
+<div class="dial"><canvas id="mini" width="536" height="536" role="img" aria-label="좌석 배치도. 점을 누르면 그 자리로 이동해요"></canvas></div>
+
+<section class="dock" id="card" aria-label="선택한 좌석">
+  <div class="stub">
+    <span class="tier" id="cBadge">배치도를 눌러도 돼요</span>
+    <b class="seatno" id="cTitle">자리를 골라요</b>
+  </div>
+  <div class="tear" aria-hidden="true"></div>
+  <div class="main">
+    <div class="field">
+      <label for="secSel">구역</label>
+      <select id="secSel"><option value="">구역 선택</option></select>
+    </div>
+    <div class="field rowfield" id="rowBox" hidden>
+      <label for="rowRange">열</label>
+      <div class="slider" id="rowSeg">
+        <button data-r="front">맨 앞</button>
+        <input type="range" id="rowRange" min="1" max="1" value="1">
+        <button data-r="back">맨 뒤</button>
+      </div>
+    </div>
+    <button id="stickBtn" aria-pressed="true">응원봉 끄기</button>
+    <button id="back">전체 보기</button>
+  </div>
+</section>
+
+<div class="credit">3D 모델과 좌석 위치는 한국체육산업개발(주) 공연장 실감형 콘텐츠(공공데이터포털)를 사용했어요. 캐릭터 올리는 자체 제작이에요.</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { computeBoundsTree, acceleratedRaycast } from './lib/three-mesh-bvh.module.js';
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
+const occluders = [];
+
+const $ = (id) => document.getElementById(id);
+const canvas = $('gl');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x160f33);
+scene.fog = new THREE.Fog(0x160f33, 90, 220);
+
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 600);
+camera.position.set(0, 70, 62);
+const controls = new OrbitControls(camera, canvas);
+controls.target.set(0, 0, 0);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI * 0.47;
+controls.minDistance = 10; controls.maxDistance = 140;
+
+scene.add(new THREE.HemisphereLight(0xc8d6ff, 0x1a1a24, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(30, 60, 20); scene.add(sun);
+
+// roof is a separate model: hidden in overview so the bowl is visible from above
+let roof = null;
+
+// ---------- structure ----------
+const structMat = new THREE.MeshStandardMaterial({ color: 0x5a5480, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, flatShading: true });
+const roofMat = new THREE.MeshStandardMaterial({ color: 0x2c2552, roughness: 1, side: THREE.DoubleSide, flatShading: true });
+const floorMat = new THREE.MeshStandardMaterial({ color: 0x1d1640, roughness: 1 });
+const floor = new THREE.Mesh(new THREE.CircleGeometry(23, 64), floorMat);
+floor.rotation.x = -Math.PI / 2; floor.position.y = 0.02; scene.add(floor);
+
+// ---------- seats ----------
+let seats = null, seatMesh = null, selected = -1, hidden = [];
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(1, 1, 1), tmpP = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+const colUpper = new THREE.Color(0x433a9c), colLower = new THREE.Color(0x6e3560), colSel = new THREE.Color(0xffd84d);
+
+// a real KSPO DOME chair (flip-up seat, armrests, pedestal) cut out of the public 3D model
+let chairGeo = null;
+function chairGeometry() {
+  if (chairGeo) return chairGeo;
+  // origin = seated eye position; chair faces +z
+  // narrower than the seat pitch so neighbours read as separate chairs, back tilted like a stadium seat
+  const seat = new THREE.BoxGeometry(0.42, 0.06, 0.38); seat.translate(0, -0.72, 0.03);
+  const back = new THREE.BoxGeometry(0.42, 0.44, 0.04); back.rotateX(-0.18); back.translate(0, -0.47, -0.17);
+  return mergeGeometries([seat, back]);
+}
+
+// floor seats are generated per stage shape; their section ids start above FLOOR_BASE
+const FLOOR_BASE = 100, FLOOR_NAMES = 'ABCD';
+let baseCount = 0;
+const colFloor = new THREE.Color(0x8a5a34);
+const secName = (sec) => sec > FLOOR_BASE ? `플로어 ${FLOOR_NAMES[sec - FLOOR_BASE - 1]}` : `${sec}구역`;
+const tierName = (i) => seats.tier[i] === 2 ? '플로어' : seats.tier[i] ? '1층' : '2층';
+const tierColor = (i) => seats.tier[i] === 2 ? colFloor : seats.tier[i] ? colLower : colUpper;
+const stageFocusZ = () => stageMode === 'center' ? 0 : 14 * (stageMode === 'endB' ? -1 : 1);
+
+// stand seats face the arena centre; floor seats face the stage
+const yawV = new THREE.Vector3();
+function yawOf(i) {
+  seatPos(i, yawV);
+  const tz = seats.tier[i] === 2 ? stageFocusZ() : 0;
+  return Math.atan2(-yawV.x, tz - yawV.z);
+}
+
+function floorLayout(mode) {
+  const out = [], R = 21.5, pitch = 0.52, rowGap = 0.95;
+  if (mode === 'center') {
+    for (let q = 0; q < 4; q++) {
+      let row = 0;
+      for (let r = 8.5; r <= R; r += rowGap) {
+        const gap = 0.8 / r, a0 = q * Math.PI / 2 + gap, a1 = (q + 1) * Math.PI / 2 - gap;
+        row++;
+        for (let a = a0; a <= a1; a += pitch / r) out.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, sec: FLOOR_BASE + q + 1, row });
+      }
+    }
+    return out;
+  }
+  const dir = mode === 'endB' ? -1 : 1, thrust = mode === 'thrust';
+  // a thrust stage runs a 3 m runway down the middle of the floor to a round sub-stage
+  const blocks = thrust ? [[-19, -10.5], [-9, -2.6], [2.6, 9], [10.5, 19]] : [[-19, -10.5], [-9, -0.75], [0.75, 9], [10.5, 19]];
+  const blockedBy = (x, z) => thrust && Math.hypot(x, z + 9 * dir) < 4.8;
+  blocks.forEach(([x0, x1], b) => {
+    let row = 0;
+    for (let k = 0; ; k++) {
+      const z = dir * (6.5 - k * rowGap);
+      if (Math.abs(z) > R) break;
+      let any = false;
+      for (let x = x0; x <= x1 + 1e-6; x += pitch) {
+        if (Math.hypot(x, z) > R || blockedBy(x, z)) continue;
+        if (!any) { row++; any = true; }
+        out.push({ x, z, sec: FLOOR_BASE + b + 1, row });
+      }
+    }
+  });
+  return out;
+}
+
+function rebuildFloor() {
+  seats.pos.length = baseCount * 3;
+  seats.section.length = baseCount; seats.row.length = baseCount; seats.tier.length = baseCount;
+  for (let b = 1; b <= 4; b++) { delete seats.rows[FLOOR_BASE + b]; delete seats.sectionCenter[FLOOR_BASE + b]; }
+  const sums = {};
+  for (const f of floorLayout(stageMode)) {
+    seats.pos.push(f.x, 1.15, f.z);
+    seats.section.push(f.sec); seats.row.push(f.row); seats.tier.push(2);
+    seats.rows[f.sec] = Math.max(seats.rows[f.sec] || 0, f.row);
+    const c = sums[f.sec] || (sums[f.sec] = [0, 0, 0]); c[0] += f.x; c[1] += f.z; c[2]++;
+  }
+  for (const k in sums) seats.sectionCenter[k] = [sums[k][0] / sums[k][2], 1.15, sums[k][1] / sums[k][2]];
+  if (seatMesh) { scene.remove(seatMesh); seatMesh.material.dispose(); seatMesh.dispose(); }
+  buildSeats(); buildSticks();
+}
+
+function fillSectionSelect() {
+  const sel = $('secSel');
+  sel.innerHTML = '<option value="">구역 선택</option>';
+  for (let b = 1; b <= 4; b++) if (seats.rows[FLOOR_BASE + b]) sel.insertAdjacentHTML('beforeend', `<option value="${FLOOR_BASE + b}">${secName(FLOOR_BASE + b)}</option>`);
+  for (let k = 1; k <= 52; k++) sel.insertAdjacentHTML('beforeend', `<option value="${k}">${k}구역 (${k <= 22 ? '1층' : '2층'})</option>`);
+}
+
+function seatPos(i, out = new THREE.Vector3()) {
+  return out.set(seats.pos[i * 3], seats.pos[i * 3 + 1], seats.pos[i * 3 + 2]);
+}
+
+// scale 0 hides the chair you are sitting in, so it does not block the camera
+function placeSeat(i, scale) {
+  seatPos(i, tmpP);
+  tmpQ.setFromAxisAngle(up, yawOf(i));
+  tmpS.setScalar(scale);
+  tmpM.compose(tmpP, tmpQ, tmpS);
+  seatMesh.setMatrixAt(i, tmpM);
+  seatMesh.instanceMatrix.needsUpdate = true;
+  tmpS.setScalar(1);
+}
+
+function buildSeats() {
+  const n = seats.section.length;
+  seatMesh = new THREE.InstancedMesh(chairGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.75, flatShading: true }), n);
+  for (let i = 0; i < n; i++) {
+    seatPos(i, tmpP);
+    tmpQ.setFromAxisAngle(up, yawOf(i));
+    tmpM.compose(tmpP, tmpQ, tmpS);
+    seatMesh.setMatrixAt(i, tmpM);
+    seatMesh.setColorAt(i, tierColor(i));
+  }
+  seatMesh.instanceMatrix.needsUpdate = true;
+  scene.add(seatMesh);
+}
+
+// ---------- lightstick show: one stick per seat, colour set by the show pattern ----------
+let sticks = null, sticksOn = true, stickBase = null;
+const stickMat = new THREE.ShaderMaterial({
+  uniforms: { uScale: { value: 600 }, uSizeM: { value: 0.16 } },
+  vertexShader: `
+    attribute vec3 aCol; uniform float uScale; uniform float uSizeM; varying vec3 vCol; varying float vA;
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      float dist = -mv.z;
+      vCol = aCol;
+      // sticks within a few metres would fill the lens: fade them out and cap their size
+      vA = smoothstep(2.0, 5.0, dist);
+      gl_PointSize = clamp(uSizeM * uScale / dist, 1.5, 22.0);
+    }`,
+  fragmentShader: `
+    varying vec3 vCol; varying float vA;
+    void main() {
+      float d = length(gl_PointCoord - 0.5);
+      float a = smoothstep(0.5, 0.0, d);
+      gl_FragColor = vec4(vCol * (1.0 + 2.0 * a * a), a * vA);
+    }`,
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+});
+function buildSticks() {
+  if (sticks) { scene.remove(sticks); sticks.geometry.dispose(); }
+  const n = seats.section.length, pos = new Float32Array(n * 3), v = new THREE.Vector3();
+  for (let i = 0; i < n; i++) {
+    seatPos(i, v);
+    const yaw = yawOf(i), fx = Math.sin(yaw), fz = Math.cos(yaw);
+    // held in the right hand, a little in front of the face and above it
+    pos[i * 3] = v.x + fz * 0.22 + fx * 0.15;
+    pos[i * 3 + 1] = v.y + 0.32;
+    pos[i * 3 + 2] = v.z - fx * 0.22 + fz * 0.15;
+  }
+  stickBase = pos.slice();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  sticks = new THREE.Points(g, stickMat);
+  sticks.frustumCulled = false;
+  scene.add(sticks);
+  computeSeatUV();
+  syncSticks();
+}
+// your own lightstick (and your neighbours') would sit right on the lens
+function hideSticks(list) {
+  const a = sticks.geometry.attributes.position;
+  a.array.set(stickBase);
+  for (const j of list) a.array[j * 3 + 1] = -1000;
+  a.needsUpdate = true;
+}
+function syncSticks() {
+  if (sticks) sticks.visible = sticksOn;
+  $('stickBtn').setAttribute('aria-pressed', String(sticksOn));
+  $('stickBtn').textContent = sticksOn ? '응원봉 끄기' : '응원봉 켜기';
+}
+
+// Every seat gets (u, v) as the performer sees the crowd from the stage:
+// u = left→right across the audience, v = low→high in the performer's view.
+// Text and pictures mapped through (u, v) read correctly from the artist's view.
+let seatUV = null;
+function computeSeatUV() {
+  const n = seats.section.length, center = stageMode === 'center';
+  const Fz = stageFocusZ(), dir = center ? 1 : Math.sign(Fz);
+  const fz = -dir, rx = dir;                      // performer faces the crowd; rx is their right
+  const AZ = center ? Math.PI : 1.45, AZT = center ? Math.PI : 0.85, el = new Float32Array(n), dist = new Float32Array(n), v = new THREE.Vector3();
+  seatUV = new Float32Array(n * 3);
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < n; i++) {
+    seatPos(i, v);
+    const dx = v.x, dz = v.z - Fz;
+    const az = Math.atan2(dx * rx, dz * fz);
+    el[i] = Math.atan2(v.y - 3, Math.hypot(dx, dz));
+    dist[i] = Math.hypot(dx, dz);
+    const front = Math.abs(az) <= AZ;
+    seatUV[i * 3] = 0.5 + az / (2 * AZT);
+    seatUV[i * 3 + 2] = front ? 1 : 0;
+    if (front) { lo = Math.min(lo, el[i]); hi = Math.max(hi, el[i]); }
+  }
+  for (let i = 0; i < n; i++) seatUV[i * 3 + 1] = (el[i] - lo) / (hi - lo);
+  let dmax = 0;
+  for (let i = 0; i < n; i++) dmax = Math.max(dmax, dist[i]);
+  seatDist = dist.map((d) => d / dmax);
+}
+
+const show = { pattern: 'text', text: 'OLLI', palette: ['#ff5fa2', '#6a5cff', '#ffd84d'], mask: null, img: null };
+const MW = 512, MH = 160;
+async function buildTextMask() {
+  try { await document.fonts.load('140px Jua'); } catch (e) { /* system font fallback */ }
+  const c = document.createElement('canvas'); c.width = MW; c.height = MH;
+  const g = c.getContext('2d');
+  let size = 140;
+  g.font = `${size}px Jua, sans-serif`;
+  const w = g.measureText(show.text || ' ').width;
+  if (w > MW * 0.92) size = Math.floor(size * MW * 0.92 / w);
+  g.font = `${size}px Jua, sans-serif`; g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = Math.max(6, size * 0.09); g.strokeStyle = '#fff'; g.lineJoin = 'round';
+  g.strokeText(show.text, MW / 2, MH / 2 + size * 0.05);
+  g.fillText(show.text, MW / 2, MH / 2 + size * 0.05);
+  show.mask = g.getImageData(0, 0, MW, MH).data;
+}
+function loadShowImage(file) {
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'); c.width = MW; c.height = MH;
+    const g = c.getContext('2d');
+    // cover-fit the picture onto the crowd's aspect
+    const s = Math.max(MW / img.width, MH / img.height), w = img.width * s, h = img.height * s;
+    g.drawImage(img, (MW - w) / 2, (MH - h) / 2, w, h);
+    show.img = g.getImageData(0, 0, MW, MH).data;
+    show.palette = extractPalette(img);
+    syncPaletteInputs();
+    setPattern('image');
+    $('imgName').textContent = file.name;
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(file);
+}
+// the poster's three strongest distinct colours, for lightstick colours
+function extractPalette(img) {
+  const c = document.createElement('canvas'); c.width = 48; c.height = 48;
+  const g = c.getContext('2d'); g.drawImage(img, 0, 0, 48, 48);
+  const d = g.getImageData(0, 0, 48, 48).data, bins = new Map();
+  for (let k = 0; k < d.length; k += 4) {
+    const r = d[k], gg = d[k + 1], b = d[k + 2];
+    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b);
+    const sat = mx ? (mx - mn) / mx : 0;
+    if (mx < 60) continue;                         // too dark to read as a lightstick
+    const key = (r >> 5) << 6 | (gg >> 5) << 3 | (b >> 5);
+    const e = bins.get(key) || { r: 0, g: 0, b: 0, n: 0, w: 0 };
+    e.r += r; e.g += gg; e.b += b; e.n++; e.w += 0.3 + sat;
+    bins.set(key, e);
+  }
+  const cand = [...bins.values()].sort((a, b) => b.w - a.w).map((e) => [e.r / e.n, e.g / e.n, e.b / e.n]);
+  const out = [];
+  for (const c3 of cand) {
+    if (out.every((o) => Math.hypot(o[0] - c3[0], o[1] - c3[1], o[2] - c3[2]) > 90)) out.push(c3);
+    if (out.length === 3) break;
+  }
+  const hex = (c3) => '#' + c3.map((x) => Math.round(x).toString(16).padStart(2, '0')).join('');
+  while (out.length < 3) out.push(new THREE.Color(show.palette[out.length]).toArray().map((x) => x * 255));
+  return out.map(hex);
+}
+
+const pal = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+function syncPaletteInputs() {
+  show.palette.forEach((h, k) => { $('pal' + k).value = h; pal[k].set(h); });
+}
+// ---- a concert's lightstick cue list, modelled on how seat-linked central control is used live:
+// fandom colour while people take their seats, blackout, an opening burst from the stage,
+// beat-synced blinking, section waves, per-section colour blocks, a slow sparkle for ballads,
+// a name written across the stands, and a rising finale.
+const CUES = [
+  { p: 'solid', d: 5, label: '입장 대기 · 팬덤 색' },
+  { p: 'blackout', d: 2, label: '암전' },
+  { p: 'pulse', d: 6, label: '오프닝 · 무대에서 퍼지는 빛' },
+  { p: 'beat', d: 7, label: '댄스곡 · 비트 점멸' },
+  { p: 'wave', d: 6, label: '파도' },
+  { p: 'blocks', d: 6, label: '구역별 색' },
+  { p: 'sparkle', d: 7, label: '발라드 · 반짝임' },
+  { p: 'text', d: 7, label: '응원 구간 · 이름 띄우기' },
+  { p: 'rise', d: 5, label: '엔딩 · 차오르기' },
+  { p: 'solid', d: 5, label: '커튼콜' },
+];
+const BPM = 128, FADE = 0.6;
+const seq = { on: false, start: 0, idx: -1, prev: null, prevAt: -10, cueStart: 0 };
+let clockNow = 0;
+
+function startShow() {
+  seq.on = true; seq.start = clockNow; seq.idx = -1;
+  $('playBtn').textContent = '연출 멈춤'; $('playBtn').setAttribute('aria-pressed', 'true');
+}
+function stopShow() {
+  seq.on = false;
+  $('playBtn').textContent = '공연 연출 재생'; $('playBtn').setAttribute('aria-pressed', 'false');
+  $('cueLbl').textContent = '패턴을 직접 고르거나 공연 연출을 재생해요';
+  $('cueBar').style.width = '0';
+}
+function setPattern(p, fromSeq = false) {
+  if (p !== show.pattern) { seq.prev = show.pattern; seq.prevAt = clockNow; seq.prevStart = seq.cueStart; seq.cueStart = clockNow; }
+  show.pattern = p;
+  if (!fromSeq && seq.on) stopShow();
+  for (const b of $('patSeg').children) b.setAttribute('aria-pressed', String(b.dataset.p === p));
+  $('textRow').hidden = p !== 'text';
+}
+function stepShow(t) {
+  if (!seq.on) return;
+  const total = CUES.reduce((a, c) => a + c.d, 0);
+  let x = (t - seq.start) % total, k = 0;
+  while (x >= CUES[k].d) { x -= CUES[k].d; k++; }
+  if (k !== seq.idx) { seq.idx = k; setPattern(CUES[k].p, true); $('cueLbl').textContent = `${k + 1}/${CUES.length} ${CUES[k].label}`; }
+  $('cueBar').style.width = `${((t - seq.start) % total) / total * 100}%`;
+}
+
+const out3 = [0, 0, 0];
+const hash = (i) => { const s = Math.sin(i * 12.9898) * 43758.5453; return s - Math.floor(s); };
+function shade(S, s) { out3[0] = S.r * s; out3[1] = S.g * s; out3[2] = S.b * s; }
+function colorFor(p, i, tl) {
+  const [A, B, C] = pal;
+  const u = seatUV[i * 3], v = seatUV[i * 3 + 1];
+  switch (p) {
+    case 'blackout': return shade(B, 0.03);
+    case 'text': {
+      let m = 0;
+      if (show.mask && u >= 0 && u < 1) {
+        const x = Math.floor(u * MW), y = Math.min(MH - 1, Math.max(0, Math.floor((1 - v) * MH)));
+        m = show.mask[(y * MW + x) * 4] / 255;
+      }
+      out3[0] = B.r * 0.1 * (1 - m) + A.r * 1.2 * m; out3[1] = B.g * 0.1 * (1 - m) + A.g * 1.2 * m; out3[2] = B.b * 0.1 * (1 - m) + A.b * 1.2 * m;
+      return;
+    }
+    case 'image': {
+      if (!show.img || u < 0 || u >= 1) return shade(B, 0.1);
+      const x = Math.floor(u * MW), y = Math.min(MH - 1, Math.max(0, Math.floor((1 - v) * MH))), k = (y * MW + x) * 4;
+      out3[0] = show.img[k] / 255; out3[1] = show.img[k + 1] / 255; out3[2] = show.img[k + 2] / 255;
+      return;
+    }
+    case 'wave': {
+      // a band of the main colour sweeps across the audience, section by section
+      const f = ((u * 1.6 - tl * 0.45) % 1 + 1) % 1, k = Math.exp(-Math.pow(Math.min(f, 1 - f) / 0.09, 2));
+      out3[0] = A.r * k * 1.25 + B.r * 0.18 * (1 - k); out3[1] = A.g * k * 1.25 + B.g * 0.18 * (1 - k); out3[2] = A.b * k * 1.25 + B.b * 0.18 * (1 - k);
+      return;
+    }
+    case 'rise': {
+      const fr = tl * 0.24, edge = Math.abs(v - fr) < 0.045, on = v < fr;
+      return edge ? shade(C, 1.35) : on ? shade(A, 1) : shade(B, 0.12);
+    }
+    case 'pulse': {
+      // rings of light leaving the stage and rolling to the back rows
+      const d = seatDist[i], f = ((d - tl * 0.5) % 0.5 + 0.5) % 0.5, dd = Math.min(f, 0.5 - f);
+      const k = Math.max(0, 1 - dd / 0.06);
+      out3[0] = A.r * k * 1.3 + C.r * 0.05; out3[1] = A.g * k * 1.3 + C.g * 0.05; out3[2] = A.b * k * 1.3 + C.b * 0.05;
+      return;
+    }
+    case 'beat': {
+      // every beat flashes and decays; alternate sections answer on alternate beats
+      const bt = tl * BPM / 60, n = Math.floor(bt), ph = bt - n;
+      const mine = (seats.section[i] + n) % 2 === 0;
+      const s = 0.08 + 1.2 * Math.exp(-ph * 5);
+      return mine ? shade(A, s) : shade(C, s * 0.55);
+    }
+    case 'blocks': {
+      // each section holds one of the three colours, rotating every two bars
+      const k = (seats.section[i] + Math.floor(tl / 1.9)) % 3;
+      return shade(pal[k], 0.85 + 0.15 * Math.sin(tl * 2));
+    }
+    case 'sparkle': {
+      const r = hash(i), f = (r * 7.31 + tl * 0.7) % 1;
+      if (f < 0.035) return shade(C, 1.5);
+      return shade(A, 0.32 + 0.12 * Math.sin(tl * 1.1 + r * 6));
+    }
+    default: return shade(A, 0.75 + 0.25 * Math.sin(tl * 1.6));
+  }
+}
+
+let seatDist = null;
+// called every frame: write each stick's colour, cross-fading for FADE seconds after a change
+function paintShow(t) {
+  clockNow = t;
+  stepShow(t);
+  if (!sticks || !seatUV || !sticks.visible) return;
+  const col = sticks.geometry.attributes.aCol.array, n = seats.section.length;
+  const tl = t - seq.cueStart, mix = Math.min(1, (t - seq.prevAt) / FADE), fading = mix < 1 && seq.prev;
+  const tp = t - (seq.prevStart || 0), B = pal[1];
+  for (let i = 0; i < n; i++) {
+    if (!seatUV[i * 3 + 2]) { col[i * 3] = B.r * 0.08; col[i * 3 + 1] = B.g * 0.08; col[i * 3 + 2] = B.b * 0.08; continue; }
+    colorFor(show.pattern, i, tl);
+    let r = out3[0], g = out3[1], b = out3[2];
+    if (fading) {
+      colorFor(seq.prev, i, tp);
+      r = r * mix + out3[0] * (1 - mix); g = g * mix + out3[1] * (1 - mix); b = b * mix + out3[2] * (1 - mix);
+    }
+    col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
+  }
+  sticks.geometry.attributes.aCol.needsUpdate = true;
+}
+
+// ---------- stage + character ----------
+const stage = new THREE.Group(); scene.add(stage);
+const character = makeCharacter(); scene.add(character);
+const screenTex = makeScreenTexture();
+let stageMode = 'endA';
+const charHead = new THREE.Vector3();
+
+function makeScreenTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 400;
+  const g = c.getContext('2d');
+  const grd = g.createLinearGradient(0, 0, 1024, 400);
+  grd.addColorStop(0, '#2a1b6e'); grd.addColorStop(0.5, '#c2306b'); grd.addColorStop(1, '#f2a93b');
+  g.fillStyle = grd; g.fillRect(0, 0, 1024, 400);
+  g.fillStyle = 'rgba(255,255,255,0.92)'; g.textAlign = 'center';
+  g.font = '700 96px system-ui, sans-serif'; g.fillText('OLLI LIVE', 512, 210);
+  g.font = '400 40px system-ui, sans-serif'; g.fillText('올팍 시야 3D 데모 공연', 512, 280);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+function buildStage(mode) {
+  stage.clear();
+  const deck = new THREE.MeshStandardMaterial({ color: 0x15161c, roughness: 0.6 });
+  const edge = new THREE.MeshStandardMaterial({ color: 0xffcf4a, emissive: 0xffcf4a, emissiveIntensity: 0.6 });
+  let headPos;
+  if (mode === 'center') {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(6, 6, 1.6, 48), deck); p.position.y = 0.8; stage.add(p);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(6, 0.06, 8, 96), edge); ring.rotation.x = Math.PI / 2; ring.position.y = 1.6; stage.add(ring);
+    headPos = new THREE.Vector3(0, 1.6, 0);
+  } else {
+    const dir = mode === 'endB' ? -1 : 1;            // endA/thrust: toward sections 16–22 (+z), endB: toward 5–11 (−z)
+    const cz = 14 * dir;
+    const p = new THREE.Mesh(new THREE.BoxGeometry(26, 1.8, 10), deck); p.position.set(0, 0.9, cz); stage.add(p);
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(26, 0.08, 0.08), edge); lip.position.set(0, 1.8, cz - 5 * dir); stage.add(lip);
+    const scr = new THREE.Mesh(new THREE.PlaneGeometry(22, 8.6), new THREE.MeshBasicMaterial({ map: screenTex, side: THREE.DoubleSide }));
+    scr.position.set(0, 7.2, cz + 5 * dir); if (dir < 0) scr.rotation.y = 0; else scr.rotation.y = Math.PI; stage.add(scr);
+    for (const x of [-12, 12]) {
+      const tower = new THREE.Mesh(new THREE.BoxGeometry(0.6, 12, 0.6), deck); tower.position.set(x, 6, cz + 5 * dir); stage.add(tower);
+    }
+    headPos = new THREE.Vector3(0, 1.8, cz - 2 * dir);
+    if (mode === 'thrust') {
+      const run = new THREE.Mesh(new THREE.BoxGeometry(3, 1.6, 15), deck); run.position.set(0, 0.8, 1.5 * dir); stage.add(run);
+      const sub = new THREE.Mesh(new THREE.CylinderGeometry(3.5, 3.5, 1.6, 40), deck); sub.position.set(0, 0.8, -9 * dir); stage.add(sub);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(3.5, 0.05, 8, 64), edge); ring.rotation.x = Math.PI / 2; ring.position.set(0, 1.6, -9 * dir); stage.add(ring);
+    }
+  }
+  for (const [x, c] of [[-8, 0xff5fa2], [0, 0x7ab8ff], [8, 0xffd36b]]) {
+    const s = new THREE.SpotLight(c, 900, 60, 0.45, 0.6); s.position.set(x, 16, headPos.z); s.target = character; stage.add(s);
+    // visible beam through the haze
+    const beam = new THREE.Mesh(new THREE.ConeGeometry(2.6, 16, 32, 1, true),
+      new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    beam.position.set(x, 8, headPos.z); stage.add(beam);
+  }
+  character.position.copy(headPos);
+  character.rotation.y = mode === 'center' ? 0 : (mode === 'endB' ? 0 : Math.PI);
+  charHead.copy(headPos).add(new THREE.Vector3(0, 1.55, 0));
+}
+
+function makeCharacter() {
+  // original mascot "올리": a round, 1.8 m tall character (real human scale)
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({ color: 0xfff2d6, roughness: 0.6 });
+  const suit = new THREE.MeshStandardMaterial({ color: 0x5b4cf0, roughness: 0.5, emissive: 0x1c1060 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x15151c });
+  const pink = new THREE.MeshStandardMaterial({ color: 0xff8fb1 });
+  const star = new THREE.MeshStandardMaterial({ color: 0xffcf4a, emissive: 0xffb300, emissiveIntensity: 0.8 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.55, 8, 16), suit); body.position.y = 0.72; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 24, 16), skin); head.position.y = 1.45; g.add(head);
+  for (const x of [-0.1, 0.1]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 12, 8), dark); eye.position.set(x, 1.48, 0.27); g.add(eye);
+    const cheek = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), pink); cheek.position.set(x * 1.8, 1.39, 0.24); cheek.scale.z = 0.4; g.add(cheek);
+  }
+  const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.18), dark); ant.position.y = 1.83; g.add(ant);
+  const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), star); tip.position.y = 1.95; g.add(tip);
+  const arms = [];
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group(); pivot.position.set(0.34 * s, 1.05, 0);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.42, 6, 10), suit); arm.position.y = -0.25; pivot.add(arm);
+    g.add(pivot); arms.push(pivot);
+  }
+  g.userData.arms = arms; g.userData.tip = tip;
+  return g;
+}
+
+// ---------- camera modes ----------
+let mode = 'overview';
+let look = { yaw: 0, pitch: 0 };
+let tween = null;
+
+function setRoof(visible) { if (roof) roof.visible = visible; }
+
+function goSeat(i) {
+  if (!seats) return;
+  if (selected >= 0) seatMesh.setColorAt(selected, tierColor(selected));
+  for (const j of hidden) placeSeat(j, 1);
+  selected = i; seatMesh.setColorAt(i, colSel); seatMesh.instanceColor.needsUpdate = true;
+  // hide your own chair and any chair within 0.9 m so nothing sits right in front of the lens
+  const me = seatPos(i, new THREE.Vector3()), o = new THREE.Vector3();
+  hidden = [];
+  for (let j = 0; j < seats.section.length; j++) if (seatPos(j, o).distanceToSquared(me) < 0.81) { placeSeat(j, 0); hidden.push(j); }
+  hideSticks(hidden);
+  const eye = seatPos(i);
+  viewTarget.copy(charHead); setViewPills(null);
+  look = { yaw: 0, pitch: 0 };
+  mode = 'seat'; controls.enabled = false; setRoof(true); syncSticks();
+  camera.fov = 55; camera.updateProjectionMatrix();
+  tween = { from: camera.position.clone(), to: eye, fromQ: camera.quaternion.clone(), start: performance.now() };
+  syncRowPicker(i); updateCard(i); drawMini();
+}
+
+function clearSeat() {
+  for (const j of hidden) placeSeat(j, 1);
+  hidden = [];
+  if (sticks) hideSticks([]);
+  if (selected >= 0) { seatMesh.setColorAt(selected, tierColor(selected)); seatMesh.instanceColor.needsUpdate = true; selected = -1; }
+  $('card').classList.remove('show');
+  $('cBadge').textContent = '배치도를 눌러도 돼요'; $('cTitle').textContent = '자리를 골라요';
+  $('rowBox').hidden = true; $('secSel').value = '';
+}
+
+// the performer's view of the crowd, and a high broadcast shot over the stage
+function goView(kind) {
+  clearSeat();
+  const center = stageMode === 'center', Fz = stageFocusZ(), dir = center ? 1 : Math.sign(Fz);
+  let eye;
+  if (kind === 'artist') {
+    eye = new THREE.Vector3(0, charHead.y, center ? 0 : Fz - 3 * dir);
+    viewTarget.set(0, 2.2, center ? -30 : Fz - 40 * dir);
+  } else {
+    eye = new THREE.Vector3(0, 24, center ? 26 : Fz + 4 * dir);
+    viewTarget.set(0, 2, center ? -6 : -14 * dir);
+  }
+  look = { yaw: 0, pitch: 0 };
+  mode = kind; controls.enabled = false; setRoof(kind === 'artist'); syncSticks();
+  camera.fov = kind === 'artist' ? 68 : 58; camera.updateProjectionMatrix();
+  tween = { from: camera.position.clone(), to: eye, fromQ: camera.quaternion.clone(), start: performance.now() };
+  setViewPills(kind); drawMini();
+}
+function setViewPills(kind) {
+  for (const b of $('viewSeg').children) b.classList.toggle('on', b.dataset.v === kind);
+}
+
+function goOverview() {
+  mode = 'overview'; setRoof(false); syncSticks(); setViewPills('overview');
+  for (const j of hidden) placeSeat(j, 1); hidden = [];
+  camera.fov = 50; camera.updateProjectionMatrix();
+  tween = { from: camera.position.clone(), to: new THREE.Vector3(0, 70, 62), fromQ: camera.quaternion.clone(), start: performance.now(), overview: true };
+  $('card').classList.remove('show');
+  $('cBadge').textContent = '배치도를 눌러도 돼요'; $('cTitle').textContent = '자리를 골라요';
+  $('rowBox').hidden = true; $('secSel').value = '';
+}
+
+const viewTarget = new THREE.Vector3();
+function seatLookQuat(eye) {
+  const m = new THREE.Matrix4().lookAt(eye, viewTarget, up);
+  const q = new THREE.Quaternion().setFromRotationMatrix(m);
+  const off = new THREE.Quaternion().setFromEuler(new THREE.Euler(look.pitch, look.yaw, 0, 'YXZ'));
+  return q.multiply(off);
+}
+
+// drag to look around in seat mode
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; });
+window.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy);
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (mode !== 'overview' && !tween) {
+    const k = 0.005;
+    look.yaw = THREE.MathUtils.clamp(look.yaw + dx * k, -2.6, 2.6);
+    look.pitch = THREE.MathUtils.clamp(look.pitch + dy * k, -1.2, 1.2);
+  }
+});
+window.addEventListener('pointerup', (e) => {
+  if (drag && drag.moved < 6 && mode === 'overview' && e.target === canvas) pickSeat3D(e);
+  drag = null;
+});
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pickSeat3D(e) {
+  if (!seatMesh) return;
+  const r = canvas.getBoundingClientRect();
+  ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObject(seatMesh)[0];
+  if (hit) goSeat(hit.instanceId);
+}
+
+// ---------- info card ----------
+function stageTargets() {
+  // points the audience wants to see: the performer plus a grid over the stage deck and screen
+  const pts = [charHead.clone(), charHead.clone().add(new THREE.Vector3(0, -1.2, 0))];
+  if (stageMode === 'center') {
+    for (let a = 0; a < 8; a++) pts.push(new THREE.Vector3(Math.cos(a * Math.PI / 4) * 5, 2, Math.sin(a * Math.PI / 4) * 5));
+  } else {
+    const dir = stageMode === 'endB' ? -1 : 1, cz = 14 * dir;
+    for (const x of [-11, -5.5, 0, 5.5, 11]) {
+      pts.push(new THREE.Vector3(x, 2.2, cz - 3 * dir));
+      for (const y of [4, 7.2, 10.4]) pts.push(new THREE.Vector3(x * 0.9, y, cz + 4.9 * dir));
+    }
+  }
+  return pts;
+}
+
+const occRay = new THREE.Raycaster();
+occRay.firstHitOnly = true;
+function blockedShare(eye) {
+  if (!occluders.length) return null;
+  const pts = stageTargets(), dirV = new THREE.Vector3();
+  let blocked = 0;
+  for (const p of pts) {
+    dirV.subVectors(p, eye);
+    const len = dirV.length();
+    dirV.divideScalar(len);
+    occRay.set(eye, dirV); occRay.far = len - 0.6;
+    if (occRay.intersectObjects(occluders, false).length) blocked++;
+  }
+  return blocked / pts.length;
+}
+
+function seatStats(i) {
+  const eye = seatPos(i);
+  const d = eye.distanceTo(charHead);
+  const horiz = Math.hypot(eye.x - charHead.x, eye.z - charHead.z);
+  return {
+    eye, d,
+    down: THREE.MathUtils.radToDeg(Math.atan2(eye.y - charHead.y, horiz)),
+    size: THREE.MathUtils.radToDeg(2 * Math.atan(0.9 / d)),
+  };
+}
+
+function updateCard(i) {
+  const sec = seats.section[i];
+  // stand seats on the stage side of an end stage look at the back of the set
+  const z = seats.pos[i * 3 + 2], behind = stageMode !== 'center' && seats.tier[i] !== 2 && Math.sign(z) === Math.sign(stageFocusZ()) && Math.abs(z) > 20;
+  $('cBadge').textContent = behind ? '무대 뒤 시야 제한석' : `${tierName(i)}, ${seats.rows[sec]}열 중`;
+  $('cTitle').innerHTML = `${secName(sec)}<small>${seats.row[i]}열</small>`;
+  $('cTitle').classList.toggle('long', sec > FLOOR_BASE);
+  $('card').classList.add('show');
+}
+
+$('back').addEventListener('click', goOverview);
+$('viewSeg').addEventListener('click', (e) => {
+  const v = e.target.dataset.v; if (!v) return;
+  if (v === 'overview') { clearSeat(); goOverview(); } else goView(v);
+});
+$('patSeg').addEventListener('click', (e) => { const pt = e.target.dataset.p; if (pt) setPattern(pt); });
+$('showText').addEventListener('input', (e) => { show.text = e.target.value.slice(0, 12); buildTextMask(); });
+$('showImg').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) loadShowImage(f); });
+for (let k = 0; k < 3; k++) $('pal' + k).addEventListener('input', (e) => { show.palette[k] = e.target.value; pal[k].set(e.target.value); });
+syncPaletteInputs(); setPattern('text'); buildTextMask();
+
+// fandom colours: an agency registers its group's official colours once and picks them per show
+const FAN_KEY = 'olpak-fandom-colors';
+// groups that played KSPO DOME in 2025-2026, colours as named in public fan-colour lists
+// (kprofiles.com). The lists give names, not values, so these hexes approximate the named colour.
+const fanDefaults = [
+  { name: '올리 팬덤 (데모)', palette: ['#ff5fa2', '#6a5cff', '#ffd84d'] },
+  { name: 'SHINee · Pearl Aqua', palette: ['#88d8c0', '#4fb39c', '#ffffff'], show: 'THE INVERT (2026.5)', stage: 'endA', stageNote: '배치도 미확인, 엔드 무대로 가정' },
+  { name: 'EXO · Silver', palette: ['#c8ccd2', '#7d828a', '#ffffff'], show: 'EXO PLANET 6 – EXHORIZON (2026.4)', stage: 'endA', stageNote: '배치도 미확인, 엔드 무대로 가정' },
+  { name: 'RIIZE · Orange', palette: ['#ff7a1a', '#ffb066', '#ffffff'], show: 'RIIZING LOUD (2025.7, 피날레 2026.3)', stage: 'endA', stageNote: '시야제한석 판매로 엔드 무대 추정, 피날레는 턴테이블 리프트 사용' },
+  { name: 'BABYMONSTER · Red & Black', palette: ['#e60023', '#2a0a0e', '#ffffff'], show: 'HELLO MONSTERS (2025.1)', stage: 'endA', stageNote: '배치도 미확인, 엔드 무대로 가정' },
+  { name: 'ZEROBASEONE · Blue', palette: ['#2f6bff', '#9ab8ff', '#ffffff'], show: 'FAN-CON BLUE MANSION (2025.4)', stage: 'endA', stageNote: '배치도 미확인, 엔드 무대로 가정' },
+  { name: 'MONSTA X · Pantone 2221C·Dark Blue C·2405C', palette: ['#8fd3e0', '#1f3a93', '#9b2a8e'], show: 'THE X : NEXUS (2026.1~2)', stage: 'endA', stageNote: '배치도 미확인, 엔드 무대로 가정' },
+  { name: 'i-dle · Neon Red & Chic Violet', palette: ['#ff1f4b', '#8e4fd1', '#ffffff'], show: 'Syncopation (2026.2)', stage: 'endA', stageNote: '배치도 미확인, 엔드 무대로 가정' },
+  { name: 'NCT DREAM · Pearl Neo Champagne', palette: ['#e3d3a6', '#b39b62', '#ffffff'], show: 'THE DREAM SHOW 4 FINALE (2026.3)', stage: 'endA', stageNote: '시야제한석 판매로 엔드 무대 추정' },
+];
+const loadFans = () => { try { return JSON.parse(localStorage.getItem(FAN_KEY)) || []; } catch (e) { return []; } };
+function fillFans(selectName) {
+  const all = [...fanDefaults, ...loadFans()];
+  $('fanSel').innerHTML = all.map((f, k) => `<option value="${k}">${f.name.replace(/[<>&"]/g, '')}</option>`).join('');
+  const k = all.findIndex((f) => f.name === selectName);
+  if (k >= 0) $('fanSel').value = String(k);
+  return all;
+}
+let fans = fillFans();
+$('fanSel').addEventListener('change', (e) => {
+  const f = fans[Number(e.target.value)]; if (!f) return;
+  show.palette = [...f.palette]; syncPaletteInputs();
+  $('concertInfo').textContent = f.show ? `KSPO DOME 공연: ${f.show} · 무대: ${f.stageNote}` : '';
+  if (f.stage && f.stage !== stageMode) document.querySelector(`#stageSeg [data-stage="${f.stage}"]`).click();
+  // the artist's name is what a real show writes across the stands
+  const name = f.name.split(' · ')[0].replace(/\s*\(.*\)$/, '');
+  show.text = /[가-힣]/.test(name) ? 'OLLI' : name.slice(0, 12);
+  $('showText').value = show.text; buildTextMask();
+  startShow();
+});
+$('playBtn').addEventListener('click', () => { if (seq.on) stopShow(); else startShow(); });
+startShow();
+$('fanSave').addEventListener('click', () => {
+  const name = $('fanName').value.trim();
+  if (!name) { $('fanName').focus(); $('fanName').placeholder = '그룹 이름을 먼저 적어요'; return; }
+  const list = loadFans().filter((f) => f.name !== name);
+  list.push({ name, palette: [...show.palette] });
+  localStorage.setItem(FAN_KEY, JSON.stringify(list));
+  fans = fillFans(name); $('fanName').value = '';
+});
+$('stickBtn').addEventListener('click', () => { sticksOn = !sticksOn; syncSticks(); });
+$('stageSeg').addEventListener('click', (e) => {
+  const s = e.target.dataset.stage; if (!s) return;
+  const keep = selected >= 0 && seats.tier[selected] !== 2 ? selected : -1;
+  if (selected >= 0 && keep < 0) goOverview();   // the floor seat you were in no longer exists
+  stageMode = s; buildStage(s);
+  for (const b of $('stageSeg').children) b.classList.toggle('on', b.dataset.stage === s);
+  selected = -1; hidden = [];
+  rebuildFloor(); fillSectionSelect();
+  if (keep >= 0) goSeat(keep); else if (mode === 'artist' || mode === 'broadcast') goView(mode); else drawMini();
+});
+
+// ---------- minimap ----------
+const mini = $('mini'), mg = mini.getContext('2d');
+const MS = 536, MR = 62; // canvas px, world radius shown
+// rotated so the minimap matches the official seat chart (sections 1–4 on top, 8 on the right)
+const toMini = (x, z) => [MS / 2 + (-z / MR) * (MS / 2), MS / 2 + (x / MR) * (MS / 2)];
+function drawMini() {
+  if (!seats) return;
+  mg.clearRect(0, 0, MS, MS);
+  const n = seats.section.length;
+  for (let i = 0; i < n; i++) {
+    const [x, y] = toMini(seats.pos[i * 3], seats.pos[i * 3 + 2]);
+    mg.fillStyle = seats.tier[i] === 2 ? '#FFB55E' : seats.tier[i] ? '#FF8FC0' : '#9C90FF';
+    mg.fillRect(x - 0.9, y - 0.9, 1.8, 1.8);
+  }
+  mg.fillStyle = '#FFFFFF';
+  if (stageMode === 'center') { const [x, y] = toMini(0, 0); mg.beginPath(); mg.arc(x, y, (6 / MR) * MS / 2, 0, Math.PI * 2); mg.fill(); }
+  else {
+    const dir = stageMode === 'endB' ? -1 : 1, rect = (ax, az, bx, bz) => { const [x0, y0] = toMini(ax, az), [x1, y1] = toMini(bx, bz); mg.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0)); };
+    rect(-13, 14 * dir - 5, 13, 14 * dir + 5);
+    if (stageMode === 'thrust') { rect(-1.5, 9 * dir, 1.5, -6 * dir); const [cx, cy] = toMini(0, -9 * dir); mg.beginPath(); mg.arc(cx, cy, (3.5 / MR) * MS / 2, 0, Math.PI * 2); mg.fill(); }
+  }
+  mg.font = '34px Jua, sans-serif'; mg.textAlign = 'center';
+  const [sx, sy] = stageMode === 'center' ? toMini(0, 0) : toMini(0, 14 * (stageMode === 'endB' ? -1 : 1));
+  mg.fillStyle = '#160F33';
+  mg.save(); mg.translate(sx, sy); if (stageMode !== 'center') mg.rotate(-Math.PI / 2); mg.fillText('무대', 0, 12); mg.restore();
+  if (selected >= 0) {
+    const [x, y] = toMini(seats.pos[selected * 3], seats.pos[selected * 3 + 2]);
+    mg.fillStyle = '#FFD84D'; mg.strokeStyle = '#160F33'; mg.lineWidth = 5; mg.beginPath(); mg.arc(x, y, 13, 0, Math.PI * 2); mg.fill(); mg.stroke();
+  }
+}
+mini.addEventListener('click', (e) => {
+  const r = mini.getBoundingClientRect();
+  const px = (e.clientX - r.left) / r.width * MS, py = (e.clientY - r.top) / r.height * MS;
+  const wz = -(px - MS / 2) / (MS / 2) * MR, wx = (py - MS / 2) / (MS / 2) * MR;
+  let best = -1, bd = 4;
+  for (let i = 0; i < seats.section.length; i++) {
+    const dx = seats.pos[i * 3] - wx, dz = seats.pos[i * 3 + 2] - wz, d = dx * dx + dz * dz;
+    if (d < bd) { bd = d; best = i; }
+  }
+  if (best >= 0) goSeat(best);
+});
+
+// middle seat of a row: the one nearest the section's centre
+function pickSeat(sec, row) {
+  const c = seats.sectionCenter[sec];
+  if (!c) return -1;
+  let best = -1, bd = Infinity;
+  for (let i = 0; i < seats.section.length; i++) {
+    if (seats.section[i] !== sec || seats.row[i] !== row) continue;
+    const d = (seats.pos[i * 3] - c[0]) ** 2 + (seats.pos[i * 3 + 2] - c[2]) ** 2;
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
+let curSec = 0;
+function syncRowPicker(i) {
+  curSec = seats.section[i];
+  const rows = seats.rows[curSec];
+  $('rowBox').hidden = false;
+  $('rowRange').max = rows;
+  $('rowRange').value = seats.row[i];
+  $('secSel').value = String(curSec);
+}
+
+function goSection(sec, row) {
+  const rows = seats.rows[sec];
+  const i = pickSeat(sec, Math.min(Math.max(1, row), rows));
+  if (i >= 0) goSeat(i);
+}
+
+$('secSel').addEventListener('change', (e) => {
+  const s = Number(e.target.value);
+  if (s) goSection(s, Math.ceil(seats.rows[s] / 2));
+});
+$('rowRange').addEventListener('input', (e) => { if (curSec) goSection(curSec, Number(e.target.value)); });
+$('rowSeg').addEventListener('click', (e) => {
+  const r = e.target.dataset.r;
+  if (!r || !curSec) return;
+  const rows = seats.rows[curSec];
+  goSection(curSec, r === 'front' ? 1 : r === 'back' ? rows : Math.ceil(rows / 2));
+});
+
+// ---------- load ----------
+async function load() {
+  const res = await fetch('./assets/seats.json'); seats = await res.json();
+  baseCount = seats.section.length;
+  try {
+    const cg = await new GLTFLoader().loadAsync('./assets/chair.glb');
+    cg.scene.traverse((o) => { if (o.isMesh && !chairGeo) { chairGeo = o.geometry; chairGeo.computeVertexNormals(); } });
+  } catch (e) { /* fall back to the simple box chair */ }
+  buildStage(stageMode); rebuildFloor(); fillSectionSelect(); drawMini();
+  new GLTFLoader().load('./assets/dome_structure.glb', (gltf) => {
+    gltf.scene.traverse((o) => { if (o.isMesh) { o.material = structMat; o.geometry.computeBoundsTree(); occluders.push(o); } });
+    scene.add(gltf.scene);
+    $('loading').remove();
+    new GLTFLoader().load('./assets/dome_roof.glb', (g2) => {
+      g2.scene.traverse((o) => { if (o.isMesh) { o.material = roofMat; o.geometry.computeBoundsTree(); occluders.push(o); } });
+      if (selected >= 0) updateCard(selected);
+      roof = g2.scene; roof.visible = mode === 'seat'; scene.add(roof);
+    });
+    const st = location.hash.match(/stage=(\w+)/);
+    if (st) document.querySelector(`#stageSeg [data-stage="${st[1]}"]`).click();
+    const vw = location.hash.match(/view=(artist|broadcast)/), pt = location.hash.match(/pat=(\w+)/);
+    if (pt) setPattern(pt[1]);
+    const fn = location.hash.match(/fan=(\d+)/);
+    if (fn) { $('fanSel').value = fn[1]; $('fanSel').dispatchEvent(new Event('change')); }
+    const cq = location.hash.match(/cue=(\d+)/);
+    if (cq) { let off = 0; for (let k = 0; k < Number(cq[1]); k++) off += CUES[k].d; seq.start = clockNow - off - 2; }
+    if (vw) goView(vw[1]);
+    const m = location.hash.match(/sec=(\d+)/), r = location.hash.match(/row=(\w+)/);
+    if (m) { const sc = Number(m[1]); goSection(sc, r ? (r[1] === 'back' ? seats.rows[sc] : Number(r[1])) : Math.ceil(seats.rows[sc] / 2)); }
+  }, (p) => { if (p.total) $('loadmsg').textContent = `3D 모델 ${Math.round(p.loaded / p.total * 100)}%`; },
+  (err) => { $('loadmsg').textContent = '3D 모델을 불러오지 못했어요: ' + err.message; });
+}
+load();
+setRoof(false);
+
+// ---------- post: bloom on the screen, stage edge and lightsticks ----------
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+// guard: one NaN pixel from a degenerate triangle would be smeared across the screen by the bloom blur
+composer.addPass(new ShaderPass({
+  uniforms: { tDiffuse: { value: null } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c)) || any(isinf(c))) c = vec4(0.0, 0.0, 0.0, 1.0); gl_FragColor = clamp(c, 0.0, 32.0); }',
+}));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.55, 0.5, 0.82);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+// ---------- loop ----------
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); composer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const t = clock.getElapsedTime();
+  // character dance
+  const a = character.userData.arms;
+  a[0].rotation.z = -0.4 - Math.sin(t * 4) * 0.9; a[1].rotation.z = 0.4 + Math.sin(t * 4 + 1) * 0.9;
+  character.children[0].position.y = 0.72 + Math.abs(Math.sin(t * 4)) * 0.06;
+  character.userData.tip.rotation.y = t * 2;
+
+  if (tween) {
+    tween.t = Math.min(1, (performance.now() - tween.start) / 1100);
+    const k = tween.t < 0.5 ? 2 * tween.t * tween.t : 1 - Math.pow(-2 * tween.t + 2, 2) / 2;
+    camera.position.lerpVectors(tween.from, tween.to, k);
+    if (tween.overview) { camera.lookAt(0, 0, 0); }
+    else { camera.quaternion.slerpQuaternions(tween.fromQ, seatLookQuat(tween.to), k); }
+    if (tween.t >= 1) {
+      if (tween.overview) { controls.target.set(0, 0, 0); controls.enabled = true; controls.update(); }
+      tween = null;
+    }
+  } else if (mode !== 'overview') {
+    camera.quaternion.copy(seatLookQuat(camera.position));
+  } else {
+    controls.update();
+  }
+  stickMat.uniforms.uSizeM.value = mode === 'seat' ? 0.16 : mode === 'artist' ? 0.2 : 0.42;
+  paintShow(t);
+  stickMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  composer.render();
+});
+</script>
+</body>
+</html>
